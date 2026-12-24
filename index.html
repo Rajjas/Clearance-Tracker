@@ -1,0 +1,1488 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LPG Clearance Tracker — LAUGFS Gas PLC</title>
+  <!-- Google Fonts: Sora & Source Sans 3 -->
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for Executive Dashboard Visualizations -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Sora', 'sans-serif'],
+            sans: ['"Source Sans 3"', 'sans-serif'],
+          },
+          colors: {
+            navy: '#0b4f7a',
+            sea: '#1479a8',
+            teal: '#17a2a8',
+            flame: '#f2682a',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #eef7fb;
+      --card: #ffffff;
+      --ink: #12324a;
+      --mut: #5b7488;
+      --line: #d5e6ef;
+      --navy: #0b4f7a;
+      --sea: #1479a8;
+      --teal: #17a2a8;
+      --flame: #f2682a;
+      color-scheme: light;
+    }
+    html.dark {
+      --bg: #0a1924;
+      --card: #112636;
+      --ink: #e8f4fb;
+      --mut: #8fb0c4;
+      --line: #214056;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: 'Source Sans 3', sans-serif;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    h1, h2, h3, h4, .font-display { font-family: 'Sora', sans-serif; }
+    .card {
+      background-color: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(11, 79, 122, 0.05);
+    }
+    html.dark .card {
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+    /* Animated Maritime Route Progress */
+    .route-track {
+      position: relative;
+      height: 36px;
+      margin: 10px 14px 4px;
+    }
+    .route-rail {
+      position: absolute;
+      left: 0; right: 0; top: 24px;
+      height: 7px; border-radius: 99px;
+      background: var(--line);
+      overflow: hidden;
+    }
+    .route-fill {
+      position: absolute;
+      left: 0; top: 24px;
+      height: 7px; border-radius: 99px;
+      background: linear-gradient(90deg, var(--teal), var(--sea), var(--flame));
+      transition: width 0.55s cubic-bezier(.22,1,.36,1);
+    }
+    .route-ship {
+      position: absolute;
+      top: -2px;
+      transform: translateX(-50%);
+      font-size: 22px;
+      line-height: 1;
+      transition: left 0.55s cubic-bezier(.22,1,.36,1);
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.2));
+    }
+    /* Status toggle buttons */
+    .st-btn {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--mut);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .st-btn:hover { border-color: var(--sea); color: var(--ink); }
+    .st-btn.active-Pending { background: #e2e8f0; border-color: #94a3b8; color: #1e293b; }
+    .st-btn.active-In\ progress { background: #fef3c7; border-color: #f59e0b; color: #78350f; }
+    .st-btn.active-Done { background: #dcfce7; border-color: #22c55e; color: #14532d; }
+    .st-btn.active-N\/A { background: #f1f5f9; border-color: #cbd5e1; color: #475569; text-decoration: line-through; }
+    html.dark .st-btn.active-Pending { background: #334155; border-color: #64748b; color: #f1f5f9; }
+    html.dark .st-btn.active-In\ progress { background: rgba(245, 158, 11, 0.25); border-color: #f59e0b; color: #fde68a; }
+    html.dark .st-btn.active-Done { background: rgba(34, 197, 94, 0.22); border-color: #22c55e; color: #bbf7d0; }
+    html.dark .st-btn.active-N\/A { background: #1e293b; border-color: #475569; color: #94a3b8; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 60;
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+    #toast.show { transform: translateY(0); opacity: 1; }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.4); border-radius: 99px; }
+
+    /* Print Styles */
+    @media print {
+      header svg, nav, .no-print, #toast, #modal-backdrop { display: none !important; }
+      body { background: #fff !important; color: #000 !important; }
+      .card { box-shadow: none !important; border: 1px solid #ccc !important; break-inside: avoid; }
+      main { max-width: 100% !important; padding: 0 !important; }
+      header { background: #0b4f7a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 12px 16px !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="relative overflow-hidden text-white" style="background: linear-gradient(125deg, #0b4f7a 0%, #1479a8 58%, #17a2a8 100%);">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-3 relative z-10 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/15 backdrop-blur-sm text-xl">🚢</span>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight leading-tight">LPG Clearance Tracker</h1>
+            <p class="text-xs sm:text-sm text-cyan-100 font-medium">LAUGFS Gas PLC — Import Operations & Executive Console</p>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 no-print">
+        <span id="storage-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-sm">
+          <span class="w-2 h-2 rounded-full bg-emerald-300"></span> Auto-saved locally
+        </span>
+        <button id="theme-toggle" title="Toggle light/dark mode" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 transition cursor-pointer">
+          <span id="theme-icon">🌙</span> <span id="theme-label" class="hidden sm:inline">Dark</span>
+        </button>
+      </div>
+    </div>
+    <!-- Decorative Maritime LPG Tanker SVG Wave -->
+    <svg class="block w-full h-14 sm:h-16 opacity-95" viewBox="0 0 800 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <circle cx="720" cy="24" r="14" fill="#ffd166" opacity="0.95"/>
+      <g transform="translate(260, 0)">
+        <path d="M90 55h170l-20 24H108z" fill="#f2682a"/>
+        <g fill="#fff">
+          <circle cx="125" cy="51" r="17"/>
+          <circle cx="163" cy="51" r="17"/>
+          <circle cx="201" cy="51" r="17"/>
+          <rect x="224" y="30" width="22" height="25" rx="2"/>
+        </g>
+        <rect x="230" y="18" width="9" height="12" rx="1" fill="#ffd166"/>
+      </g>
+      <path d="M0 72q40-12 80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0t80 0V90H0z" fill="#7fd6e0" opacity="0.9"/>
+      <path d="M0 80q35-8 70 0t70 0t70 0t70 0t70 0t70 0t70 0t70 0t70 0t70 0t70 0t70 0V90H0z" fill="#eef7fb" class="wave-cap"/>
+    </svg>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-5">
+    <!-- Top Navigation Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5 no-print">
+      <nav class="inline-flex flex-wrap p-1 rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-sm">
+        <button id="t-overview" class="px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer">
+          📊 <span>Executive Dashboard</span>
+        </button>
+        <button id="t-update" class="px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer">
+          ⚡ <span>Update Status</span>
+        </button>
+        <button id="t-track" class="px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer">
+          🛰️ <span>Live Vessel Tracker</span>
+        </button>
+      </nav>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-new-top" class="px-3.5 py-2 rounded-xl text-sm font-semibold text-white shadow-sm hover:opacity-95 transition flex items-center gap-1.5 cursor-pointer" style="background: var(--flame);">
+          ＋ New Shipment
+        </button>
+        <button id="btn-export-csv" class="px-3.5 py-2 rounded-xl text-sm font-semibold border border-[var(--line)] bg-[var(--card)] hover:border-[var(--sea)] transition flex items-center gap-1.5 cursor-pointer">
+          📥 Export CSV
+        </button>
+        <button id="btn-print" class="px-3.5 py-2 rounded-xl text-sm font-semibold border border-[var(--line)] bg-[var(--card)] hover:border-[var(--sea)] transition flex items-center gap-1.5 cursor-pointer">
+          🖨️ Print / PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- View Container -->
+    <div id="view"></div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 text-center text-xs text-[var(--mut)] no-print">
+    LAUGFS Gas PLC • LPG Shipment Clearance Tracker • 6 Stages / 27 Clearance Steps
+  </footer>
+
+  <!-- Modal for Add / Edit Shipment -->
+  <div id="modal-backdrop" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4">
+    <div class="card w-full max-w-lg p-5 sm:p-6 relative animate-[fadeIn_0.15s_ease]">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modal-title" class="text-lg font-bold">Add New Shipment</h2>
+        <button id="modal-close" class="w-8 h-8 rounded-lg hover:bg-slate-200/50 dark:hover:bg-slate-700/50 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+      <form id="shipment-form" class="space-y-3.5">
+        <input type="hidden" id="f-id">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-[var(--mut)] mb-1">Vessel / Voyage Name *</label>
+          <input id="f-name" type="text" required maxlength="80" placeholder="e.g., MT Gas Innovator / V-2026-17"
+            class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-[var(--mut)] mb-1">Supplier</label>
+            <input id="f-supplier" type="text" maxlength="80" placeholder="e.g., Vitol Asia Pte Ltd"
+              class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wide text-[var(--mut)] mb-1">ETA Date</label>
+            <input id="f-eta" type="date"
+              class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-[var(--mut)] mb-1">Cargo Volume (MT) <span class="font-normal">(optional)</span></label>
+          <input id="f-volume" type="number" min="0" step="any" placeholder="e.g., 3500"
+            class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wide text-[var(--mut)] mb-1">General Notes</label>
+          <textarea id="f-notes" rows="2" maxlength="300" placeholder="Discharge port, berth, special instructions..."
+            class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="modal-cancel" class="px-4 py-2 rounded-xl text-sm font-semibold border border-[var(--line)] hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer" style="background: var(--flame);">Save Shipment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal for Delete (never using confirm()) -->
+  <div id="confirm-backdrop" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/55 backdrop-blur-sm p-4">
+    <div class="card w-full max-w-sm p-5">
+      <h3 class="text-base font-bold mb-1">Delete Shipment?</h3>
+      <p id="confirm-text" class="text-sm text-[var(--mut)] mb-4">This action cannot be undone.</p>
+      <div class="flex justify-end gap-2">
+        <button id="confirm-cancel" class="px-3.5 py-1.5 rounded-lg text-sm font-semibold border border-[var(--line)] cursor-pointer">Cancel</button>
+        <button id="confirm-ok" class="px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Confirmation -->
+  <div id="toast" class="px-4 py-2.5 rounded-xl shadow-lg text-sm font-semibold text-white bg-emerald-600 flex items-center gap-2">
+    <span>✓</span> <span id="toast-msg">Saved</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT 6 STAGES & 27 CLEARANCE STEPS (Preserved from Original App)
+    // =========================================================================
+    const G = [
+      ["Licence", "#f4a259", [
+        "Obtain bulk PFI",
+        "Ministry of Petroleum letter",
+        "SLSI recommendation letter",
+        "Apply for bulk ICL"
+      ]],
+      ["Payment", "#4caf7a", [
+        "Request and check shipment PFI",
+        "LC/TT request and cash requirement",
+        "Apply for LC/TT at bank",
+        "Send draft LC/TT to supplier",
+        "Confirm draft and get SWIFT copy"
+      ]],
+      ["Shipping documents", "#20a4b8", [
+        "Receive delivery instruction",
+        "Check draft B/L, manifest, COO",
+        "Check invoice and packing list",
+        "Final B/L and Q&Q certificate"
+      ]],
+      ["SLSI and DO", "#8e6fd1", [
+        "Sign SLSI sample letter",
+        "Request DO from GAC",
+        "Send documents for SLSI approval",
+        "Pay SLSI fee",
+        "Request Geochem inspection"
+      ]],
+      ["Bank and Customs", "#e8b21e", [
+        "Collect endorsed documents",
+        "Send to clearing agent",
+        "Arrange CusDec",
+        "Entry firmed and duty paid",
+        "Shipping line and agent advances"
+      ]],
+      ["Post-clearance", "#e5616f", [
+        "ICL debit (BOI if applicable)",
+        "Costing with SLPA bill",
+        "Finalize entry",
+        "File records"
+      ]]
+    ];
+
+    const FLAT_STEPS = [];
+    let _idx = 0;
+    G.forEach((g, gi) => g[2].forEach(t => {
+      _idx++;
+      FLAT_STEPS.push({ k: _idx, stageIndex: gi, stageName: g[0], color: g[1], title: t });
+    }));
+    const TOTAL = FLAT_STEPS.length; // 27
+
+    // =========================================================================
+    // 2. HELPERS & DATE UTILITIES
+    // =========================================================================
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+    const todayISO = () => {
+      const n = new Date();
+      return new Date(n - n.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    };
+    const addDaysISO = (days) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    };
+    function daysUntil(dateStr) {
+      if (!dateStr) return null;
+      const t = new Date(todayISO() + "T00:00:00");
+      const e = new Date(dateStr + "T00:00:00");
+      return Math.round((e - t) / 86400000);
+    }
+
+    // Toast feedback
+    let toastTimer = null;
+    function toast(msg = "Saved") {
+      $("toast-msg").textContent = msg;
+      $("toast").classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toast").classList.remove("show"), 1800);
+    }
+
+    // =========================================================================
+    // 3. REALISTIC PRE-SEEDED SAMPLE DATA (for instant rich dashboard)
+    // =========================================================================
+    function createSeedShipments() {
+      const s1 = {
+        id: "seed-1",
+        name: "MT Gas Innovator / V-2026-14",
+        supplier: "Vitol Asia Pte Ltd",
+        eta: addDaysISO(-3),
+        volume: 3500,
+        notes: "Hambantota International Port — Berth HP-02"
+      };
+      for (let i = 1; i <= 27; i++) {
+        s1["k" + i] = { s: "Done", d: addDaysISO(-15 + Math.floor(i / 2)), r: i === 24 ? "BOI ref #4482" : "" };
+      }
+
+      const s2 = {
+        id: "seed-2",
+        name: "MT Coral Flame / V-2026-15",
+        supplier: "Petredec Global",
+        eta: addDaysISO(4),
+        volume: 4200,
+        notes: "Priority discharge requested; awaiting final SLSI approval."
+      };
+      for (let i = 1; i <= 15; i++) {
+        s2["k" + i] = { s: "Done", d: addDaysISO(-12 + Math.floor(i / 2)), r: "" };
+      }
+      s2["k16"] = { s: "In progress", d: "", r: "Submitted to SLSI lab on priority queue" };
+      s2["k17"] = { s: "In progress", d: "", r: "Voucher raised with finance" };
+      s2["k18"] = { s: "Pending", d: "", r: "" };
+      s2["k24"] = { s: "N/A", d: "", r: "Non-BOI consignment" };
+
+      const s3 = {
+        id: "seed-3",
+        name: "MT Ocean Venture / V-2026-16",
+        supplier: "Ooredoo Energy / SHV",
+        eta: addDaysISO(14),
+        volume: 3000,
+        notes: "LC draft under bank review."
+      };
+      for (let i = 1; i <= 6; i++) {
+        s3["k" + i] = { s: "Done", d: addDaysISO(-6 + i), r: "" };
+      }
+      s3["k7"] = { s: "In progress", d: "", r: "Bank requested minor amendment on clause 46A" };
+      s3["k8"] = { s: "Pending", d: "", r: "" };
+
+      return [s1, s2, s3];
+    }
+
+    // =========================================================================
+    // 4. STATE & PERSISTENCE (localStorage + optional window.claude.use('db'))
+    // =========================================================================
+    const STORAGE_KEY = "laugfs_lpg_tracker_v2";
+    let db = null;
+    let ships = [];
+    let tab = location.hash === "#update" ? "update" : location.hash === "#track" ? "track" : "overview";
+    let sel = "";
+    let trackQuery = "";
+    let trackImo = "";
+    let trackProvider = "vesselfinder"; // vesselfinder | marinetraffic
+    let dashFilter = "all"; // all | active | cleared
+    let dashSearch = "";
+    let dashLayout = "cards"; // cards | matrix
+    let stepFilter = "All"; // All | Pending | In progress | Done | N/A
+    let stepSearch = "";
+    let chartInstances = {};
+
+    // Extract clean vessel name (e.g. "MT Gas Innovator / V-2026-14" -> "Gas Innovator")
+    function cleanVesselName(rawName) {
+      if (!rawName) return "";
+      return String(rawName)
+        .split("/")[0]
+        .replace(/^\s*(MT|MV|M\/T|M\/V|LPG\/C)\s+/i, "")
+        .trim();
+    }
+    function saveLocal() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ships)); } catch (e) {}
+    }
+
+    async function persistShipment(s) {
+      saveLocal();
+      if (db) {
+        try { await db.doc("shipments/" + s.id).set(s); } catch (e) {}
+      }
+    }
+    async function persistStep(id, key, val) {
+      saveLocal();
+      if (db) {
+        try { await db.doc("shipments/" + id).update({ [key]: val }); } catch (e) {}
+      }
+    }
+    async function removeShipmentRemote(id) {
+      saveLocal();
+      if (db) {
+        try { await db.doc("shipments/" + id).delete(); } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // 5. STATS ENGINE
+    // =========================================================================
+    const st = (s, k) => (s["k" + k] || {});
+    function stats(s) {
+      let k = 0, done = 0, na = 0, prog = 0, pend = 0, next = "";
+      const by = G.map(g => {
+        let d = 0, n = 0;
+        g[2].forEach(t => {
+          const v = st(s, ++k).s || "Pending";
+          if (v === "N/A") { na++; return; }
+          n++;
+          if (v === "Done") { d++; done++; }
+          else {
+            next = next || t;
+            if (v === "In progress") prog++;
+            else pend++;
+          }
+        });
+        return n ? d / n : 1;
+      });
+      const of = TOTAL - na;
+      const pct = of ? Math.round((done / of) * 100) : 100;
+      return { by, done, prog, pend, na, next, of, pct };
+    }
+
+    function etaBadge(s, pct) {
+      if (pct === 100) {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">✓ Cleared</span>`;
+      }
+      const d = daysUntil(s.eta);
+      if (d === null) return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">No ETA</span>`;
+      if (d < 0) return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300">⚠ Overdue by ${Math.abs(d)}d</span>`;
+      if (d === 0) return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">⏱ ETA Today</span>`;
+      if (d <= 7) return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">⏱ ETA in ${d}d</span>`;
+      return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">ETA in ${d}d</span>`;
+    }
+
+    const routeBar = p => `
+      <div class="route-track" aria-label="Progress ${p}%">
+        <div class="route-rail"></div>
+        <div class="route-fill" style="width:${p}%"></div>
+        <span class="route-ship" style="left:${Math.max(3, Math.min(97, p))}%">🚢</span>
+      </div>`;
+
+    // =========================================================================
+    // 6. CHART.JS VISUALIZATIONS
+    // =========================================================================
+    function destroyCharts() {
+      Object.values(chartInstances).forEach(c => { try { c.destroy(); } catch (e) {} });
+      chartInstances = {};
+    }
+
+    function renderCharts(all) {
+      if (typeof Chart === "undefined") return;
+      destroyCharts();
+      const isDark = document.documentElement.classList.contains("dark");
+      const textCol = isDark ? "#cbd5e1" : "#334155";
+      const gridCol = isDark ? "rgba(148,163,184,0.12)" : "rgba(18,50,74,0.08)";
+
+      // Aggregate counts for Donut
+      let cDone = 0, cProg = 0, cPend = 0, cNA = 0;
+      all.forEach(([, a]) => { cDone += a.done; cProg += a.prog; cPend += a.pend; cNA += a.na; });
+
+      const elDonut = $("chart-donut");
+      if (elDonut) {
+        chartInstances.donut = new Chart(elDonut, {
+          type: "doughnut",
+          data: {
+            labels: ["Done", "In progress", "Pending", "N/A"],
+            datasets: [{
+              data: [cDone, cProg, cPend, cNA],
+              backgroundColor: ["#22c55e", "#f59e0b", "#cbd5e1", "#64748b"],
+              borderWidth: 2,
+              borderColor: isDark ? "#112636" : "#ffffff",
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "66%",
+            plugins: {
+              legend: { position: "bottom", labels: { color: textCol, boxWidth: 12, font: { family: "'Source Sans 3'", size: 12 } } }
+            }
+          }
+        });
+      }
+
+      // Stage Completion Horizontal Bar Chart
+      const stageAvgs = G.map((g, i) => {
+        if (!all.length) return 0;
+        return Math.round((all.reduce((acc, [, a]) => acc + a.by[i], 0) / all.length) * 100);
+      });
+      const elStage = $("chart-stages");
+      if (elStage) {
+        chartInstances.stages = new Chart(elStage, {
+          type: "bar",
+          data: {
+            labels: G.map(g => g[0]),
+            datasets: [{
+              label: "Avg Completion %",
+              data: stageAvgs,
+              backgroundColor: G.map(g => g[1]),
+              borderRadius: 6,
+              barThickness: 18
+            }]
+          },
+          options: {
+            indexAxis: "y",
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { min: 0, max: 100, grid: { color: gridCol }, ticks: { color: textCol, callback: v => v + "%" } },
+              y: { grid: { display: false }, ticks: { color: textCol, font: { size: 12 } } }
+            },
+            plugins: { legend: { display: false } }
+          }
+        });
+      }
+
+      // Shipment Progress Comparison Chart
+      const elShips = $("chart-ships");
+      if (elShips) {
+        chartInstances.ships = new Chart(elShips, {
+          type: "bar",
+          data: {
+            labels: all.map(([s]) => s.name.length > 18 ? s.name.slice(0, 18) + "…" : s.name),
+            datasets: [{
+              label: "Overall %",
+              data: all.map(([, a]) => a.pct),
+              backgroundColor: all.map(([, a]) => a.pct === 100 ? "#22c55e" : a.pct >= 50 ? "#1479a8" : "#f2682a"),
+              borderRadius: 8,
+              maxBarThickness: 44
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              y: { min: 0, max: 100, grid: { color: gridCol }, ticks: { color: textCol, callback: v => v + "%" } },
+              x: { grid: { display: false }, ticks: { color: textCol, font: { size: 11 } } }
+            },
+            plugins: { legend: { display: false } }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. RENDER: EXECUTIVE DASHBOARD
+    // =========================================================================
+    function renderDashboard() {
+      const all = ships.map(s => [s, stats(s)]);
+      const filtered = all.filter(([s, a]) => {
+        if (dashFilter === "active" && a.pct === 100) return false;
+        if (dashFilter === "cleared" && a.pct < 100) return false;
+        if (dashSearch.trim()) {
+          const q = dashSearch.toLowerCase();
+          return (s.name || "").toLowerCase().includes(q) || (s.supplier || "").toLowerCase().includes(q);
+        }
+        return true;
+      });
+
+      const totalVol = ships.reduce((acc, s) => acc + (parseFloat(s.volume) || 0), 0);
+      const clearedCount = all.filter(([, a]) => a.pct === 100).length;
+      const activeCount = ships.length - clearedCount;
+      const avgPct = all.length ? Math.round(all.reduce((n, [, a]) => n + a.pct, 0) / all.length) : 0;
+      const inProgSteps = all.reduce((n, [, a]) => n + a.prog, 0);
+      const overdueShips = all.filter(([s, a]) => a.pct < 100 && daysUntil(s.eta) !== null && daysUntil(s.eta) < 0).length;
+
+      // Bottleneck Analysis
+      const stageBacklog = G.map((g, gi) => {
+        let open = 0;
+        ships.forEach(s => {
+          FLAT_STEPS.filter(fs => fs.stageIndex === gi).forEach(fs => {
+            const v = st(s, fs.k).s || "Pending";
+            if (v === "Pending" || v === "In progress") open++;
+          });
+        });
+        return { name: g[0], color: g[1], open };
+      }).sort((a, b) => b.open - a.open);
+
+      const upcoming = all
+        .filter(([s, a]) => {
+          const d = daysUntil(s.eta);
+          return a.pct < 100 && d !== null && d <= 7;
+        })
+        .sort((a, b) => (daysUntil(a[0].eta) ?? 99) - (daysUntil(b[0].eta) ?? 99));
+
+      const kpis = [
+        { label: "Total Shipments", val: ships.length, sub: `${activeCount} active`, color: "#1479a8", icon: "🚢" },
+        { label: "Fully Cleared", val: clearedCount, sub: `${ships.length ? Math.round(clearedCount / ships.length * 100) : 0}% of fleet`, color: "#22c55e", icon: "✅" },
+        { label: "Steps In Progress", val: inProgSteps, sub: `${overdueShips} overdue vessel${overdueShips === 1 ? "" : "s"}`, color: "#f59e0b", icon: "⏳" },
+        { label: "Avg Clearance", val: avgPct + "%", sub: "Across all 6 stages", color: "#f2682a", icon: "📈" },
+        { label: "Total Volume", val: totalVol ? totalVol.toLocaleString() : "—", sub: totalVol ? "Metric Tons (MT)" : "Add MT to vessels", color: "#8e6fd1", icon: "⛽" }
+      ];
+
+      let h = `
+        <!-- KPI Row -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-5">
+          ${kpis.map(k => `
+            <div class="card p-4 relative overflow-hidden" style="border-top: 4px solid ${k.color}">
+              <div class="flex items-start justify-between">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-[var(--mut)]">${k.label}</p>
+                  <p class="text-2xl sm:text-3xl font-bold font-display mt-1">${k.val}</p>
+                </div>
+                <span class="text-xl opacity-85">${k.icon}</span>
+              </div>
+              <p class="text-xs text-[var(--mut)] mt-1">${k.sub}</p>
+            </div>
+          `).join("")}
+        </div>
+
+        <!-- Visual Charts Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-5">
+          <div class="card p-4 lg:col-span-3 flex flex-col">
+            <h3 class="text-sm font-bold mb-1">Overall Step Status</h3>
+            <p class="text-xs text-[var(--mut)] mb-3">All ${ships.length * TOTAL} tracked steps</p>
+            <div class="relative flex-1 min-h-[210px]"><canvas id="chart-donut"></canvas></div>
+          </div>
+          <div class="card p-4 lg:col-span-5 flex flex-col">
+            <h3 class="text-sm font-bold mb-1">Average Completion by Stage</h3>
+            <p class="text-xs text-[var(--mut)] mb-3">6 clearance stages compared</p>
+            <div class="relative flex-1 min-h-[210px]"><canvas id="chart-stages"></canvas></div>
+          </div>
+          <div class="card p-4 lg:col-span-4 flex flex-col">
+            <h3 class="text-sm font-bold mb-1">Shipment Progress</h3>
+            <p class="text-xs text-[var(--mut)] mb-3">Overall % cleared per vessel</p>
+            <div class="relative flex-1 min-h-[210px]"><canvas id="chart-ships"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Bottleneck & Alerts Row -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+          <div class="card p-4">
+            <h3 class="text-sm font-bold mb-2 flex items-center gap-2">🔥 Bottleneck Analysis <span class="text-xs font-normal text-[var(--mut)]">(Open steps by stage)</span></h3>
+            <div class="space-y-2.5">
+              ${stageBacklog.slice(0, 4).map(b => `
+                <div class="flex items-center justify-between text-sm">
+                  <div class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full" style="background:${b.color}"></span>
+                    <span class="font-medium">${b.name}</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800">${b.open} open</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div class="card p-4">
+            <h3 class="text-sm font-bold mb-2 flex items-center gap-2">⏱ Upcoming / Overdue ETAs <span class="text-xs font-normal text-[var(--mut)]">(Within 7 days)</span></h3>
+            ${upcoming.length ? `<div class="space-y-2.5">` + upcoming.map(([s, a]) => `
+              <div class="flex items-center justify-between gap-2 text-sm border-b border-[var(--line)] pb-2 last:border-0 last:pb-0">
+                <div class="truncate">
+                  <div class="font-semibold truncate">${esc(s.name)}</div>
+                  <div class="text-xs text-[var(--mut)]">Next: ${esc(a.next || "Ready to clear")}</div>
+                </div>
+                <div class="shrink-0">${etaBadge(s, a.pct)}</div>
+              </div>
+            `).join("") + `</div>` : `<p class="text-sm text-[var(--mut)] py-2">No urgent or overdue vessels right now. Clear sailing ahead!</p>`}
+          </div>
+        </div>
+
+        <!-- Toolbar for Shipments List -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3 no-print">
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex p-1 rounded-xl border border-[var(--line)] bg-[var(--card)]">
+              ${["all", "active", "cleared"].map(f => `
+                <button data-dfilter="${f}" class="px-3 py-1 rounded-lg text-xs font-semibold capitalize cursor-pointer ${dashFilter === f ? 'bg-[var(--sea)] text-white' : 'text-[var(--mut)] hover:text-[var(--ink)]'}">${f}</button>
+              `).join("")}
+            </div>
+            <input id="dash-search" type="search" value="${esc(dashSearch)}" placeholder="Search vessel or supplier…"
+              class="px-3 py-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] text-sm w-56 focus:outline-none focus:ring-2 focus:ring-sky-500">
+          </div>
+          <div class="inline-flex p-1 rounded-xl border border-[var(--line)] bg-[var(--card)]">
+            <button data-dlayout="cards" class="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${dashLayout === 'cards' ? 'bg-[var(--navy)] text-white' : 'text-[var(--mut)]'}">🗂 Cards</button>
+            <button data-dlayout="matrix" class="px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${dashLayout === 'matrix' ? 'bg-[var(--navy)] text-white' : 'text-[var(--mut)]'}">▦ Matrix</button>
+          </div>
+        </div>
+      `;
+
+      if (!filtered.length) {
+        h += `<div class="card p-8 text-center text-[var(--mut)]">No shipments match your filter. Click <strong>＋ New Shipment</strong> to add one.</div>`;
+      } else if (dashLayout === "matrix") {
+        // Executive Heatmap Matrix
+        h += `
+          <div class="card overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--line)] bg-slate-50/70 dark:bg-slate-800/40">
+                  <th class="p-3 font-bold">Vessel / Voyage</th>
+                  <th class="p-3 font-bold">ETA</th>
+                  ${G.map(g => `<th class="p-3 font-bold text-center text-xs"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${g[1]}"></span>${g[0]}</th>`).join("")}
+                  <th class="p-3 font-bold text-center">Total</th>
+                  <th class="p-3 font-bold text-right no-print">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(([s, a]) => `
+                  <tr class="border-b border-[var(--line)] last:border-0 hover:bg-sky-50/40 dark:hover:bg-slate-800/30">
+                    <td class="p-3">
+                      <div class="font-bold">${esc(s.name)}</div>
+                      <div class="text-xs text-[var(--mut)]">${esc(s.supplier || "—")}${s.volume ? " • " + Number(s.volume).toLocaleString() + " MT" : ""}</div>
+                    </td>
+                    <td class="p-3 whitespace-nowrap">${etaBadge(s, a.pct)}</td>
+                    ${a.by.map(ratio => {
+                      const p = Math.round(ratio * 100);
+                      const bg = p === 100 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200"
+                        : p >= 50 ? "bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200"
+                        : p > 0 ? "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200"
+                        : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400";
+                      return `<td class="p-2 text-center"><span class="inline-block w-12 py-1 rounded-lg text-xs font-bold ${bg}">${p}%</span></td>`;
+                    }).join("")}
+                    <td class="p-3 text-center font-display font-bold">${a.pct}%</td>
+                    <td class="p-3 text-right no-print whitespace-nowrap">
+                      <button data-track-id="${esc(s.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-sky-300 text-sky-700 dark:text-sky-300 dark:border-sky-700 hover:bg-sky-50 dark:hover:bg-sky-900/30 cursor-pointer mr-1">🛰️ Track</button>
+                      <button data-open="${esc(s.id)}" class="px-3 py-1 rounded-lg text-xs font-semibold text-white cursor-pointer" style="background:var(--sea)">Update</button>
+                    </td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } else {
+        // Rich Shipment Cards
+        h += `<div class="space-y-4">` + filtered.map(([s, a]) => `
+          <div class="card p-4 sm:p-5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-lg font-bold">${esc(s.name)}</h3>
+                  ${etaBadge(s, a.pct)}
+                </div>
+                <p class="text-xs sm:text-sm text-[var(--mut)] mt-0.5">
+                  ${esc(s.supplier || "Supplier not set")} • ETA: ${esc(s.eta || "Not set")}
+                  ${s.volume ? ` • <strong>${Number(s.volume).toLocaleString()} MT</strong>` : ""}
+                  • ${a.done} of ${a.of} steps done
+                </p>
+              </div>
+              <div class="text-right">
+                <span class="font-display font-bold text-2xl" style="color:${a.pct === 100 ? '#22c55e' : 'var(--sea)'}">${a.pct}%</span>
+              </div>
+            </div>
+            ${routeBar(a.pct)}
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mt-3">
+              ${G.map((g, i) => {
+                const sp = Math.round(a.by[i] * 100);
+                return `
+                  <div class="p-2 rounded-xl border border-[var(--line)] bg-[var(--bg)]/60">
+                    <div class="flex items-center justify-between text-[11px] font-semibold mb-1">
+                      <span class="truncate pr-1">${g[0]}</span>
+                      <span>${sp}%</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-[var(--line)] overflow-hidden">
+                      <div class="h-full rounded-full transition-all" style="width:${sp}%; background:${g[1]}"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 mt-4 pt-3 border-t border-[var(--line)]">
+              <div class="text-sm">
+                <span class="text-[var(--mut)]">Next step:</span>
+                <span class="font-semibold">${esc(a.next || "🎉 All clearance steps completed!")}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 no-print">
+                <button data-track-id="${esc(s.id)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-sky-300 bg-sky-50/70 text-sky-800 dark:bg-sky-900/30 dark:border-sky-700 dark:text-sky-200 hover:opacity-90 cursor-pointer flex items-center gap-1">🛰️ Track Live</button>
+                <button data-edit="${esc(s.id)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--line)] hover:border-[var(--sea)] cursor-pointer">Edit Info</button>
+                <button data-open="${esc(s.id)}" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer" style="background: var(--flame);">Update Details →</button>
+              </div>
+            </div>
+          </div>
+        `).join("") + `</div>`;
+      }
+
+      $("view").innerHTML = h;
+      requestAnimationFrame(() => renderCharts(all));
+    }
+
+    // =========================================================================
+    // 8. RENDER: SIMPLE, FAST "UPDATE STATUS" VIEW
+    // =========================================================================
+    function renderUpdate() {
+      if (!ships.length) {
+        $("view").innerHTML = `<div class="card p-10 text-center">
+          <p class="text-lg font-bold mb-1">No shipments yet</p>
+          <p class="text-sm text-[var(--mut)] mb-4">Add your first LPG shipment to start tracking clearance steps.</p>
+          <button id="btn-empty-new" class="px-4 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer" style="background:var(--flame)">＋ New Shipment</button>
+        </div>`;
+        return;
+      }
+      if (!ships.some(s => s.id === sel)) sel = ships[0].id;
+      const s = ships.find(x => x.id === sel);
+      const a = stats(s);
+
+      let h = `
+        <!-- Shipment Selector Strip -->
+        <div class="card p-4 mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+            <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+              <label class="text-xs font-bold uppercase tracking-wide text-[var(--mut)]">Shipment:</label>
+              <select id="pick-ship" class="flex-1 max-w-md px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] font-semibold text-sm">
+                ${ships.map(x => `<option value="${esc(x.id)}" ${x.id === sel ? "selected" : ""}>${esc(x.name)} (${stats(x).pct}%)</option>`).join("")}
+              </select>
+            </div>
+            <div class="flex items-center gap-2 no-print">
+              <button data-track-id="${esc(s.id)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-sky-300 bg-sky-50/70 text-sky-800 dark:bg-sky-900/30 dark:border-sky-700 dark:text-sky-200 hover:opacity-90 cursor-pointer">🛰️ Track Live</button>
+              <button data-edit="${esc(s.id)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--line)] hover:border-[var(--sea)] cursor-pointer">✏️ Edit</button>
+              <button data-del="${esc(s.id)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-900/30 cursor-pointer">🗑️ Delete</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--mut)]">
+            <span>Supplier: <strong class="text-[var(--ink)]">${esc(s.supplier || "—")}</strong></span>
+            <span>ETA: <strong class="text-[var(--ink)]">${esc(s.eta || "—")}</strong></span>
+            ${s.volume ? `<span>Volume: <strong class="text-[var(--ink)]">${Number(s.volume).toLocaleString()} MT</strong></span>` : ""}
+            <span>Progress: <strong class="text-[var(--ink)]">${a.done}/${a.of} (${a.pct}%)</strong></span>
+            ${etaBadge(s, a.pct)}
+          </div>
+          ${routeBar(a.pct)}
+        </div>
+
+        <!-- Quick-Filter Chips & Step Search -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 no-print">
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${["All", "Pending", "In progress", "Done", "N/A"].map(f => `
+              <button data-sfilter="${f}" class="px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                stepFilter === f
+                  ? 'bg-[var(--navy)] text-white border-[var(--navy)]'
+                  : 'bg-[var(--card)] border-[var(--line)] text-[var(--mut)] hover:border-[var(--sea)]'
+              }">${f}</button>
+            `).join("")}
+          </div>
+          <input id="step-search" type="search" value="${esc(stepSearch)}" placeholder="Jump to step (e.g., CusDec, SLSI, SWIFT)…"
+            class="px-3 py-1.5 rounded-xl border border-[var(--line)] bg-[var(--card)] text-sm w-full sm:w-64 focus:outline-none focus:ring-2 focus:ring-sky-500">
+        </div>
+      `;
+
+      const q = stepSearch.trim().toLowerCase();
+      let renderedAny = false;
+
+      G.forEach((g, gi) => {
+        const stepsInStage = FLAT_STEPS.filter(fs => fs.stageIndex === gi);
+        const visibleSteps = stepsInStage.filter(fs => {
+          const val = st(s, fs.k).s || "Pending";
+          if (stepFilter !== "All" && val !== stepFilter) return false;
+          if (q && !fs.title.toLowerCase().includes(q) && !g[0].toLowerCase().includes(q)) return false;
+          return true;
+        });
+        if (!visibleSteps.length) return;
+        renderedAny = true;
+
+        const stagePct = Math.round(a.by[gi] * 100);
+        h += `
+          <div class="card mb-4 overflow-hidden" style="border-left: 6px solid ${g[1]}">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--line)] bg-slate-50/50 dark:bg-slate-800/25">
+              <div class="flex items-center gap-2.5">
+                <h3 class="text-base font-bold">${gi + 1}. ${g[0]}</h3>
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold text-white" style="background:${g[1]}">${stagePct}%</span>
+              </div>
+              <button data-batch-stage="${gi}" class="no-print px-3 py-1 rounded-lg text-xs font-semibold border border-[var(--line)] bg-[var(--card)] hover:border-emerald-500 hover:text-emerald-600 transition cursor-pointer">
+                ✓ Mark Stage Complete
+              </button>
+            </div>
+            <div class="divide-y divide-[var(--line)]">
+              ${visibleSteps.map(fs => {
+                const v = st(s, fs.k);
+                const cur = v.s || "Pending";
+                return `
+                  <div class="p-3.5 sm:px-4 hover:bg-sky-50/30 dark:hover:bg-slate-800/20 transition" data-step="${fs.k}">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                      <div class="font-medium text-sm sm:text-[15px] flex items-start gap-2">
+                        <span class="text-xs font-bold text-[var(--mut)] w-5 shrink-0 pt-0.5">${fs.k}.</span>
+                        <span>${esc(fs.title)}</span>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <!-- One-Tap Status Buttons -->
+                        <div class="inline-flex flex-wrap gap-1" role="group" aria-label="Status">
+                          ${["Pending", "In progress", "Done", "N/A"].map(opt => `
+                            <button type="button" data-set-s="${opt}" class="st-btn ${cur === opt ? 'active-' + opt : ''}">${opt}</button>
+                          `).join("")}
+                        </div>
+                        <input type="date" data-f="d" value="${esc(v.d)}" aria-label="Completion Date"
+                          class="px-2.5 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] text-xs font-medium">
+                      </div>
+                    </div>
+                    <div class="mt-2 pl-7">
+                      <input type="text" data-f="r" value="${esc(v.r)}" maxlength="300" placeholder="Add remarks (optional)…"
+                        class="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)]/60 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      });
+
+      if (!renderedAny) {
+        h += `<div class="card p-8 text-center text-[var(--mut)]">No steps match your filter/search.</div>`;
+      }
+
+      $("view").innerHTML = h;
+    }
+
+    // =========================================================================
+    // 8B. RENDER: LIVE VESSEL TRACKER (ONLINE AIS SEARCH + EMBED MAP)
+    // =========================================================================
+    function renderTracker() {
+      if (!ships.some(s => s.id === sel)) sel = ships[0]?.id || "";
+      const s = ships.find(x => x.id === sel) || null;
+      const defaultQuery = s ? cleanVesselName(s.name) : "";
+      if (!trackQuery && defaultQuery) trackQuery = defaultQuery;
+
+      const q = (trackQuery || defaultQuery || "").trim();
+      const qEnc = encodeURIComponent(q);
+      const imoVal = (trackImo || (s && s.imo) || "").trim();
+
+      const links = [
+        {
+          name: "MarineTraffic",
+          icon: "🌐",
+          color: "bg-[#005a8c] hover:bg-[#00466e]",
+          desc: "Live AIS map, port calls & vessel photos",
+          url: q ? `https://www.marinetraffic.com/en/ais/index/search/all?keyword=${qEnc}` : "https://www.marinetraffic.com/"
+        },
+        {
+          name: "VesselFinder",
+          icon: "🧭",
+          color: "bg-[#1479a8] hover:bg-[#0f5e84]",
+          desc: "Real-time position, ETA & draught",
+          url: q ? `https://www.vesselfinder.com/vessels?name=${qEnc}` : "https://www.vesselfinder.com/"
+        },
+        {
+          name: "MyShipTracking",
+          icon: "📡",
+          color: "bg-[#17a2a8] hover:bg-[#117e83]",
+          desc: "Free AIS tracking & arrival history",
+          url: q ? `https://www.myshiptracking.com/vessels?name=${qEnc}` : "https://www.myshiptracking.com/"
+        },
+        {
+          name: "FleetMon",
+          icon: "🚢",
+          color: "bg-[#2c3e50] hover:bg-[#1f2d3a]",
+          desc: "Global fleet telemetry & voyage log",
+          url: q ? `https://www.fleetmon.com/vessels/?search=${qEnc}` : "https://www.fleetmon.com/"
+        },
+        {
+          name: "Google Search",
+          icon: "🔎",
+          color: "bg-[#f2682a] hover:bg-[#d9581e]",
+          desc: "Latest port/ETA & shipping news",
+          url: `https://www.google.com/search?q=${encodeURIComponent((q || "LPG tanker") + " vessel current position ETA Colombo Sri Lanka")}`
+        }
+      ];
+
+      // Embedded AIS Map URL centered around Indian Ocean / Sri Lanka (Colombo) by default
+      const vfParams = imoVal
+        ? `zoom=9&track=true&imo=${encodeURIComponent(imoVal)}&show_track=true`
+        : `latitude=6.9271&longitude=79.8612&zoom=6&names=true`;
+      const embedUrl = trackProvider === "vesselfinder"
+        ? `https://www.vesselfinder.com/aismap?width=100%25&height=460&${vfParams}`
+        : `https://www.marinetraffic.com/en/ais/embed/zoom:6/centery:6.9271/centerx:79.8612/maptype:4/shownames:true/mmsi:0/shipid:0/fleet:/fleet_id:/vtypes:8/showmenu:true/remember:false`;
+
+      const ais = (s && s.aisLog) || {};
+      const a = s ? stats(s) : null;
+
+      let h = `
+        <!-- Search & Shipment Selector -->
+        <div class="card p-4 sm:p-5 mb-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2">🛰️ Online Vessel Tracker</h2>
+              <p class="text-xs sm:text-sm text-[var(--mut)]">Search any LPG vessel live on the web across global AIS tracking networks or view the Indian Ocean / Sri Lanka shipping lane.</p>
+            </div>
+            ${s ? `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200">Clean name: ${esc(cleanVesselName(s.name))}</span>` : ""}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
+            <div class="md:col-span-4">
+              <label class="block text-xs font-bold uppercase tracking-wide text-[var(--mut)] mb-1">Select Tracked Shipment</label>
+              <select id="track-pick-ship" class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm font-semibold">
+                ${ships.length ? ships.map(x => `<option value="${esc(x.id)}" ${x.id === sel ? "selected" : ""}>${esc(x.name)}</option>`).join("") : `<option value="">No shipments</option>`}
+              </select>
+            </div>
+            <div class="md:col-span-5">
+              <label class="block text-xs font-bold uppercase tracking-wide text-[var(--mut)] mb-1">Vessel Name / MMSI / Keyword</label>
+              <input id="track-query-input" type="search" value="${esc(q)}" placeholder="e.g., Gas Innovator, Coral Flame, Ocean Venture"
+                class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+            <div class="md:col-span-3">
+              <label class="block text-xs font-bold uppercase tracking-wide text-[var(--mut)] mb-1">IMO Number (Optional)</label>
+              <input id="track-imo-input" type="text" value="${esc(imoVal)}" placeholder="e.g., 9876543"
+                class="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </div>
+          </div>
+
+          <!-- One-Click Deep-Link Buttons -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            ${links.map(l => `
+              <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"
+                 class="p-3 rounded-xl text-white transition shadow-sm flex flex-col justify-between ${l.color}">
+                <div class="flex items-center justify-between font-bold text-sm">
+                  <span>${l.icon} ${l.name}</span>
+                  <span class="opacity-80 text-xs">↗</span>
+                </div>
+                <span class="text-[11px] text-white/85 mt-1 leading-tight">${l.desc}</span>
+              </a>
+            `).join("")}
+          </div>
+        </div>
+
+        <!-- Main Split: Embedded AIS Map + Shipment AIS Log -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Embedded Interactive AIS Map -->
+          <div class="card overflow-hidden lg:col-span-8 flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--line)] bg-slate-50/60 dark:bg-slate-800/30">
+              <div>
+                <h3 class="text-sm font-bold">Live AIS Map — Sri Lanka / Indian Ocean</h3>
+                <p class="text-xs text-[var(--mut)]">Centered near Colombo (6.9271°N, 79.8612°E)${imoVal ? ` • IMO: ${esc(imoVal)}` : ""}</p>
+              </div>
+              <div class="inline-flex p-1 rounded-lg border border-[var(--line)] bg-[var(--card)]">
+                <button data-tprovider="vesselfinder" class="px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${trackProvider === 'vesselfinder' ? 'bg-[var(--sea)] text-white' : 'text-[var(--mut)]'}">VesselFinder</button>
+                <button data-tprovider="marinetraffic" class="px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer ${trackProvider === 'marinetraffic' ? 'bg-[var(--sea)] text-white' : 'text-[var(--mut)]'}">MarineTraffic</button>
+              </div>
+            </div>
+            <div class="relative w-full bg-slate-100 dark:bg-slate-900" style="min-height: 460px;">
+              <iframe src="${esc(embedUrl)}" title="Live AIS Vessel Tracking Map" class="w-full h-[460px] border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+            <div class="px-4 py-2.5 text-xs text-[var(--mut)] border-t border-[var(--line)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2">
+              <span>ℹ️ If your network or browser blocks embedded iframes, use the one-click search buttons above to open live AIS tracking in a new tab.</span>
+              <button id="btn-reload-map" class="font-semibold text-[var(--sea)] hover:underline cursor-pointer">↻ Reload Map</button>
+            </div>
+          </div>
+
+          <!-- Selected Shipment Summary & Live AIS Log -->
+          <div class="card p-4 sm:p-5 lg:col-span-4 flex flex-col gap-4">
+            ${s ? `
+              <div>
+                <div class="flex items-start justify-between gap-2 mb-1">
+                  <h3 class="text-base font-bold leading-snug">${esc(s.name)}</h3>
+                  ${etaBadge(s, a.pct)}
+                </div>
+                <div class="text-xs text-[var(--mut)] space-y-1">
+                  <div>Supplier: <strong class="text-[var(--ink)]">${esc(s.supplier || "—")}</strong></div>
+                  <div>Scheduled ETA: <strong class="text-[var(--ink)]">${esc(s.eta || "—")}</strong></div>
+                  ${s.volume ? `<div>Cargo Volume: <strong class="text-[var(--ink)]">${Number(s.volume).toLocaleString()} MT</strong></div>` : ""}
+                  <div>Clearance Progress: <strong class="text-[var(--ink)]">${a.done}/${a.of} (${a.pct}%)</strong></div>
+                </div>
+                <div class="h-2 rounded-full bg-[var(--line)] overflow-hidden mt-2.5">
+                  <div class="h-full rounded-full" style="width:${a.pct}%; background: linear-gradient(90deg, var(--teal), var(--flame))"></div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-[var(--line)]">
+                <h4 class="text-sm font-bold mb-1">📝 Log Live AIS Position</h4>
+                <p class="text-xs text-[var(--mut)] mb-3">Paste or record the latest live position, speed, destination, and updated ETA from AIS tracking.</p>
+                <div class="space-y-2.5">
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--mut)] mb-0.5">Last Position / Coordinates</label>
+                    <input id="ais-pos" type="text" value="${esc(ais.position || "")}" placeholder="e.g., 6.85°N, 79.42°E (Off Colombo)"
+                      class="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div>
+                      <label class="block text-[11px] font-bold uppercase text-[var(--mut)] mb-0.5">Speed (kn)</label>
+                      <input id="ais-speed" type="text" value="${esc(ais.speed || "")}" placeholder="e.g., 12.4 kn"
+                        class="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                    <div>
+                      <label class="block text-[11px] font-bold uppercase text-[var(--mut)] mb-0.5">Destination</label>
+                      <input id="ais-dest" type="text" value="${esc(ais.destination || "")}" placeholder="e.g., LKHBA / LKCMB"
+                        class="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </div>
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--mut)] mb-0.5">Updated AIS ETA</label>
+                    <input id="ais-eta" type="date" value="${esc(ais.eta || s.eta || "")}"
+                      class="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold uppercase text-[var(--mut)] mb-0.5">Live Tracking Notes</label>
+                    <textarea id="ais-note" rows="2" placeholder="Weather delay, anchorage status, pilot boarding time…"
+                      class="w-full px-3 py-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">${esc(ais.note || "")}</textarea>
+                  </div>
+                  <button id="btn-save-ais" class="w-full py-2 rounded-xl text-sm font-semibold text-white cursor-pointer hover:opacity-95 transition" style="background: var(--flame);">
+                    Save AIS Update
+                  </button>
+                  ${ais.updatedAt ? `<p class="text-[11px] text-[var(--mut)] text-center">Last logged: ${esc(ais.updatedAt)}</p>` : ""}
+                </div>
+              </div>
+            ` : `<p class="text-sm text-[var(--mut)]">Select or add a shipment to log live AIS updates.</p>`}
+          </div>
+        </div>
+      `;
+
+      $("view").innerHTML = h;
+    }
+
+    function draw() {
+      $("t-overview").className = `px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer ${tab === "overview" ? "bg-[var(--flame)] text-white shadow-sm" : "text-[var(--mut)] hover:text-[var(--ink)]"}`;
+      $("t-update").className = `px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer ${tab === "update" ? "bg-[var(--flame)] text-white shadow-sm" : "text-[var(--mut)] hover:text-[var(--ink)]"}`;
+      $("t-track").className = `px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-2 cursor-pointer ${tab === "track" ? "bg-[var(--flame)] text-white shadow-sm" : "text-[var(--mut)] hover:text-[var(--ink)]"}`;
+
+      if (tab === "overview") renderDashboard();
+      else if (tab === "update") { destroyCharts(); renderUpdate(); }
+      else { destroyCharts(); renderTracker(); }
+    }
+
+    function go(t) {
+      tab = t;
+      history.replaceState(null, "", "#" + t);
+      draw();
+    }
+
+    // =========================================================================
+    // 9. MODALS: ADD / EDIT / DELETE SHIPMENT
+    // =========================================================================
+    function openModal(ship = null) {
+      $("modal-title").textContent = ship ? "Edit Shipment" : "Add New Shipment";
+      $("f-id").value = ship ? ship.id : "";
+      $("f-name").value = ship ? ship.name : "";
+      $("f-supplier").value = ship ? (ship.supplier || "") : "";
+      $("f-eta").value = ship ? (ship.eta || "") : "";
+      $("f-volume").value = ship && ship.volume ? ship.volume : "";
+      $("f-notes").value = ship ? (ship.notes || "") : "";
+      $("modal-backdrop").classList.remove("hidden");
+      $("modal-backdrop").classList.add("flex");
+      setTimeout(() => $("f-name").focus(), 50);
+    }
+    function closeModal() {
+      $("modal-backdrop").classList.add("hidden");
+      $("modal-backdrop").classList.remove("flex");
+    }
+
+    let pendingDeleteId = null;
+    function openConfirmDelete(id) {
+      const s = ships.find(x => x.id === id);
+      if (!s) return;
+      pendingDeleteId = id;
+      $("confirm-text").textContent = `Delete "${s.name}" and all its clearance records? This cannot be undone.`;
+      $("confirm-backdrop").classList.remove("hidden");
+      $("confirm-backdrop").classList.add("flex");
+    }
+    function closeConfirm() {
+      pendingDeleteId = null;
+      $("confirm-backdrop").classList.add("hidden");
+      $("confirm-backdrop").classList.remove("flex");
+    }
+
+    // =========================================================================
+    // 10. CSV EXPORT
+    // =========================================================================
+    function exportCSV() {
+      const headers = ["Shipment", "Supplier", "ETA", "Volume (MT)", "Overall %", "Stage", "Step #", "Step Name", "Status", "Date", "Remarks"];
+      const rows = [headers];
+      ships.forEach(s => {
+        const a = stats(s);
+        FLAT_STEPS.forEach(fs => {
+          const v = st(s, fs.k);
+          rows.push([
+            s.name, s.supplier || "", s.eta || "", s.volume || "", a.pct + "%",
+            fs.stageName, fs.k, fs.title, v.s || "Pending", v.d || "", v.r || ""
+          ]);
+        });
+      });
+      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `LAUGFS_LPG_Clearance_Report_${todayISO()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast("CSV report downloaded");
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS
+    // =========================================================================
+    $("t-overview").onclick = () => go("overview");
+    $("t-update").onclick = () => go("update");
+    $("t-track").onclick = () => go("track");
+    $("btn-new-top").onclick = () => openModal(null);
+    $("btn-export-csv").onclick = exportCSV;
+    $("btn-print").onclick = () => window.print();
+    $("modal-close").onclick = closeModal;
+    $("modal-cancel").onclick = closeModal;
+    $("confirm-cancel").onclick = closeConfirm;
+    $("confirm-ok").onclick = async () => {
+      if (!pendingDeleteId) return;
+      ships = ships.filter(x => x.id !== pendingDeleteId);
+      const delId = pendingDeleteId;
+      closeConfirm();
+      await removeShipmentRemote(delId);
+      toast("Shipment deleted");
+      draw();
+    };
+
+    $("shipment-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const id = $("f-id").value;
+      const payload = {
+        name: $("f-name").value.trim(),
+        supplier: $("f-supplier").value.trim(),
+        eta: $("f-eta").value,
+        volume: $("f-volume").value ? Number($("f-volume").value) : "",
+        notes: $("f-notes").value.trim()
+      };
+      if (!payload.name) return;
+      if (id) {
+        const s = ships.find(x => x.id === id);
+        if (s) {
+          Object.assign(s, payload);
+          await persistShipment(s);
+          toast("Shipment updated");
+        }
+      } else {
+        const newShip = { id: "s" + Date.now(), ...payload };
+        ships.unshift(newShip);
+        sel = newShip.id;
+        await persistShipment(newShip);
+        toast("New shipment added");
+        tab = "update";
+      }
+      closeModal();
+      draw();
+    };
+
+    // Theme Toggle
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle("dark", dark);
+      $("theme-icon").textContent = dark ? "☀️" : "🌙";
+      $("theme-label").textContent = dark ? "Light" : "Dark";
+      localStorage.setItem("laugfs_theme", dark ? "dark" : "light");
+      if (tab === "overview") draw();
+    }
+    $("theme-toggle").onclick = () => applyTheme(!document.documentElement.classList.contains("dark"));
+
+    // Delegated View Clicks
+    $("view").addEventListener("click", async e => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+
+      if (btn.id === "btn-empty-new") { openModal(null); return; }
+      if (btn.dataset.open) { sel = btn.dataset.open; go("update"); return; }
+      if (btn.dataset.trackId) {
+        sel = btn.dataset.trackId;
+        const s = ships.find(x => x.id === sel);
+        trackQuery = s ? cleanVesselName(s.name) : "";
+        trackImo = (s && s.imo) || "";
+        go("track");
+        return;
+      }
+      if (btn.dataset.tprovider) {
+        trackProvider = btn.dataset.tprovider;
+        draw();
+        return;
+      }
+      if (btn.id === "btn-reload-map") { draw(); toast("AIS map reloaded"); return; }
+      if (btn.id === "btn-save-ais") {
+        const s = ships.find(x => x.id === sel);
+        if (!s) return;
+        const now = new Date();
+        s.imo = ($("track-imo-input")?.value || "").trim();
+        s.aisLog = {
+          position: ($("ais-pos")?.value || "").trim(),
+          speed: ($("ais-speed")?.value || "").trim(),
+          destination: ($("ais-dest")?.value || "").trim(),
+          eta: ($("ais-eta")?.value || "").trim(),
+          note: ($("ais-note")?.value || "").trim(),
+          updatedAt: now.toLocaleString()
+        };
+        if (s.aisLog.eta) s.eta = s.aisLog.eta;
+        await persistShipment(s);
+        toast("Live AIS log saved");
+        draw();
+        return;
+      }
+      if (btn.dataset.edit) {
+        const s = ships.find(x => x.id === btn.dataset.edit);
+        if (s) openModal(s);
+        return;
+      }
+      if (btn.dataset.del) { openConfirmDelete(btn.dataset.del); return; }
+      if (btn.dataset.dfilter) { dashFilter = btn.dataset.dfilter; draw(); return; }
+      if (btn.dataset.dlayout) { dashLayout = btn.dataset.dlayout; draw(); return; }
+      if (btn.dataset.sfilter) { stepFilter = btn.dataset.sfilter; draw(); return; }
+
+      // One-Tap Status Toggle
+      if (btn.dataset.setS) {
+        const row = btn.closest("[data-step]");
+        const k = "k" + row.dataset.step;
+        const s = ships.find(x => x.id === sel);
+        if (!s) return;
+        const status = btn.dataset.setS;
+        const cur = s[k] || {};
+        const next = { ...cur, s: status };
+        if (status === "Done" && !next.d) next.d = todayISO();
+        s[k] = next;
+        await persistStep(s.id, k, next);
+        toast("Saved: " + status);
+        draw();
+        return;
+      }
+
+      // Mark Entire Stage Complete
+      if (btn.dataset.batchStage !== undefined) {
+        const gi = Number(btn.dataset.batchStage);
+        const s = ships.find(x => x.id === sel);
+        if (!s) return;
+        const t = todayISO();
+        FLAT_STEPS.filter(fs => fs.stageIndex === gi).forEach(fs => {
+          const k = "k" + fs.k;
+          const cur = s[k] || {};
+          if (cur.s !== "N/A") {
+            s[k] = { ...cur, s: "Done", d: cur.d || t };
+          }
+        });
+        await persistShipment(s);
+        toast(`Stage "${G[gi][0]}" marked complete`);
+        draw();
+      }
+    });
+
+    // Delegated Inputs & Changes
+    $("view").addEventListener("change", async e => {
+      const el = e.target;
+      if (el.id === "pick-ship") { sel = el.value; draw(); return; }
+      if (el.id === "track-pick-ship") {
+        sel = el.value;
+        const s = ships.find(x => x.id === sel);
+        trackQuery = s ? cleanVesselName(s.name) : "";
+        trackImo = (s && s.imo) || "";
+        draw();
+        return;
+      }
+      const f = el.dataset.f;
+      if (!f) return;
+      const row = el.closest("[data-step]");
+      const k = "k" + row.dataset.step;
+      const s = ships.find(x => x.id === sel);
+      if (!s) return;
+      const next = { ...(s[k] || {}), [f]: el.value };
+      s[k] = next;
+      await persistStep(s.id, k, next);
+      toast("Saved");
+    });
+
+    $("view").addEventListener("input", e => {
+      if (e.target.id === "dash-search") {
+        dashSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        draw();
+        const ni = $("dash-search");
+        if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+      } else if (e.target.id === "step-search") {
+        stepSearch = e.target.value;
+        const pos = e.target.selectionStart;
+        draw();
+        const ni = $("step-search");
+        if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+      } else if (e.target.id === "track-query-input") {
+        trackQuery = e.target.value;
+        const pos = e.target.selectionStart;
+        draw();
+        const ni = $("track-query-input");
+        if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
+      } else if (e.target.id === "track-imo-input") {
+        trackImo = e.target.value;
+      }
+    });
+
+    window.addEventListener("hashchange", () => {
+      tab = location.hash === "#update" ? "update" : location.hash === "#track" ? "track" : "overview";
+      draw();
+    });
+
+    // =========================================================================
+    // 12. INITIALIZATION
+    // =========================================================================
+    (async function init() {
+      const savedTheme = localStorage.getItem("laugfs_theme");
+      if (savedTheme === "dark") applyTheme(true);
+
+      // Try optional window.claude.use('db'), gracefully fall back to localStorage
+      try {
+        db = await window.claude?.use("db") ?? null;
+      } catch (e) { db = null; }
+
+      if (db) {
+        $("storage-badge").innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-300"></span> Cloud synced`;
+        db.collection("shipments").onSnapshot(q => {
+          ships = q.docs.map(d => ({ ...d.data(), id: d.id }));
+          if (!ships.length) {
+            ships = createSeedShipments();
+          }
+          draw();
+        });
+      } else {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          ships = raw ? JSON.parse(raw) : [];
+        } catch (e) { ships = []; }
+        if (!Array.isArray(ships) || !ships.length) {
+          ships = createSeedShipments();
+          saveLocal();
+        }
+        draw();
+      }
+    })();
+  </script>
+</body>
+</html>
